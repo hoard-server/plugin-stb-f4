@@ -18,12 +18,13 @@ const apiPathOf = (html: string): string | null => {
 };
 
 /** Builds the `/api/play` URL with the analytics params the player sends. */
-const playUrl = (apiPath: string, embedOrigin: string): string => {
+const playUrl = (apiPath: string, embedOrigin: string, referer: string | null): string => {
   const base = apiPath.startsWith("http") ? apiPath : `${embedOrigin}${apiPath}`;
   const url = new URL(base);
   url.searchParams.set("ab", "0");
   url.searchParams.set("ad", "1");
-  url.searchParams.set("r", embedOrigin);
+  // The guard reads `r` as the site that embeds the player, not the player itself.
+  url.searchParams.set("r", referer ?? embedOrigin);
   return url.href;
 };
 
@@ -50,11 +51,14 @@ const resolve = async (params: {
   const apiPath = apiPathOf(html);
   if (apiPath === null) throw new Error("F4 embed page has no data-api");
 
-  // Call the play API for the stream.
-  const play = await fetch(playUrl(apiPath, embedOrigin), {
+  // Call the play API for the stream. The guard refuses a request that does not
+  // look like an official embed: it wants the player's own Origin and Referer,
+  // and the embedding site as `r`.
+  const play = await fetch(playUrl(apiPath, embedOrigin, params.referer), {
     ...headers,
     Accept: "application/json",
     Origin: embedOrigin,
+    Referer: embed.href,
   });
   if (!play.ok) throw new Error(`F4 play API answered ${play.status}`);
   const data = (await play.json()) as { url?: string; src?: string; type?: string; title?: string };
@@ -74,7 +78,6 @@ const resolve = async (params: {
 
 /** The plugin's entry: reads one request line from stdin, writes one result line. */
 const main = async (): Promise<void> => {
-  const reader = Bun.stdin.stream().getReader();
   const decoder = new TextDecoder();
   let buffer = "";
 
@@ -82,47 +85,51 @@ const main = async (): Promise<void> => {
     process.stdout.write(JSON.stringify(message) + "\n");
   };
 
-  for await (const chunk of reader) {
+  const handleLine = async (text: string): Promise<void> => {
+    if (text === "") return;
+    let request: { id?: number; method?: string; params?: unknown };
+    try {
+      request = JSON.parse(text);
+    } catch {
+      return;
+    }
+    if (request.method === "info") {
+      send({
+        jsonrpc: "2.0",
+        id: request.id,
+        result: { id: "stb-f4", name: "STB F4 (f4splay / f4stream)", version: "1.0.0" },
+      });
+      return;
+    }
+    if (request.method === "resolve") {
+      try {
+        const params = request.params as {
+          url: string;
+          referer: string | null;
+          userAgent: string | null;
+        };
+        const resolved = await resolve(params);
+        send({ jsonrpc: "2.0", id: request.id, result: resolved });
+      } catch (error) {
+        send({
+          jsonrpc: "2.0",
+          id: request.id,
+          error: {
+            code: -32000,
+            message: error instanceof Error ? error.message : String(error),
+          },
+        });
+      }
+    }
+  };
+
+  // Read stdin line by line; Bun and Node both expose it as an async iterable.
+  for await (const chunk of process.stdin) {
     buffer += decoder.decode(chunk, { stream: true });
     const lines = buffer.split("\n");
     buffer = lines.pop() ?? "";
     for (const line of lines) {
-      const text = line.trim();
-      if (text === "") continue;
-      let request: { id?: number; method?: string; params?: unknown };
-      try {
-        request = JSON.parse(text);
-      } catch {
-        continue;
-      }
-      if (request.method === "info") {
-        send({
-          jsonrpc: "2.0",
-          id: request.id,
-          result: { id: "stb-f4", name: "STB F4 (f4splay / f4stream)", version: "1.0.0" },
-        });
-        continue;
-      }
-      if (request.method === "resolve") {
-        try {
-          const params = request.params as {
-            url: string;
-            referer: string | null;
-            userAgent: string | null;
-          };
-          const resolved = await resolve(params);
-          send({ jsonrpc: "2.0", id: request.id, result: resolved });
-        } catch (error) {
-          send({
-            jsonrpc: "2.0",
-            id: request.id,
-            error: {
-              code: -32000,
-              message: error instanceof Error ? error.message : String(error),
-            },
-          });
-        }
-      }
+      await handleLine(line.trim());
     }
   }
 };
