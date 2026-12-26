@@ -1,6 +1,6 @@
 {
   "name": "plugin-stb-f4",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Hoard plugin for the F4 video player",
   "license": "MIT",
   "private": true,

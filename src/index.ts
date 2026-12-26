@@ -46,6 +46,8 @@ const resolve = async (params: {
 }): Promise<{
   url: string;
   headers: Record<string, string>;
+  /** The video's own id, so Hoard goes on with a stopped download only for the same video. */
+  id: string;
   title: string | null;
   kind: "file" | "hls" | "dash";
 }> => {
@@ -89,6 +91,8 @@ const resolve = async (params: {
       Origin: embedOrigin,
       Referer: embed.href,
     },
+    // The API path ends with the video's UUID; the playlist's address may change each time.
+    id: new URL(apiPath, embedOrigin).pathname,
     title: data.title ?? null,
     // F4 resolves to an HLS playlist; yt-dlp handles it.
     kind: "hls",
