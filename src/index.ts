@@ -20,14 +20,21 @@ const apiPathOf = (html: string): string | null => {
   return match === null ? null : (match[1] ?? null);
 };
 
+/**
+ * The site to name as the one that shows the player. The guard refuses the
+ * player's own origin and accepts any other, so a player's address that was
+ * pasted or opened by itself names a neutral site.
+ */
+const embedderOf = (referer: string | null, embedOrigin: string): string =>
+  referer === null || URL.parse(referer)?.origin === embedOrigin ? "https://example.com/" : referer;
+
 /** Builds the `/api/play` URL with the analytics params the player sends. */
 const playUrl = (apiPath: string, embedOrigin: string, referer: string | null): string => {
   const base = apiPath.startsWith("http") ? apiPath : `${embedOrigin}${apiPath}`;
   const url = new URL(base);
   url.searchParams.set("ab", "0");
   url.searchParams.set("ad", "1");
-  // The guard reads `r` as the site that embeds the player, not the player itself.
-  url.searchParams.set("r", referer ?? embedOrigin);
+  url.searchParams.set("r", embedderOf(referer, embedOrigin));
   return url.href;
 };
 
