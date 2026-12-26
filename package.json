@@ -1,0 +1,32 @@
+{
+  "name": "plugin-stb-f4",
+  "version": "0.1.0",
+  "description": "Hoard plugin for the F4 video player",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "main": "plugin.js",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hoard-server/plugin-stb-f4.git"
+  },
+  "hoard": {
+    "api": 1,
+    "id": "stb-f4",
+    "name": "STB F4 (f4splay / f4stream)",
+    "match": [
+      "f4splay.vip",
+      "*.f4splay.vip",
+      "f4stream.com",
+      "*.f4stream.com"
+    ]
+  },
+  "scripts": {
+    "build": "bun build src/index.ts --target=bun --outfile plugin.js",
+    "check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/bun": "1.5",
+    "typescript": "7.1.2"
+  }
+}

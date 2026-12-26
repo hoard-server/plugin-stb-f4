@@ -8,6 +8,9 @@
  * host answers 403 without an `Origin` header, so the plugin returns one.
  */
 
+// The build puts these values inside plugin.js, so it knows its own manifest wherever it runs.
+import { hoard, version } from "../package.json";
+
 /** The API path the embed page points at, e.g. `/api/play/{uuid}`. */
 const API_PATH = /data-api="([^"]+)"/;
 
@@ -33,7 +36,12 @@ const resolve = async (params: {
   url: string;
   referer: string | null;
   userAgent: string | null;
-}): Promise<{ url: string; headers: Record<string, string>; title: string | null }> => {
+}): Promise<{
+  url: string;
+  headers: Record<string, string>;
+  title: string | null;
+  kind: "file" | "hls" | "dash";
+}> => {
   const embed = new URL(params.url);
   const embedOrigin = embed.origin;
   const headers: Record<string, string> = {
@@ -55,10 +63,12 @@ const resolve = async (params: {
   // look like an official embed: it wants the player's own Origin and Referer,
   // and the embedding site as `r`.
   const play = await fetch(playUrl(apiPath, embedOrigin, params.referer), {
-    ...headers,
-    Accept: "application/json",
-    Origin: embedOrigin,
-    Referer: embed.href,
+    headers: {
+      ...headers,
+      Accept: "application/json",
+      Origin: embedOrigin,
+      Referer: embed.href,
+    },
   });
   if (!play.ok) throw new Error(`F4 play API answered ${play.status}`);
   const data = (await play.json()) as { url?: string; src?: string; type?: string; title?: string };
@@ -73,6 +83,8 @@ const resolve = async (params: {
       Referer: embed.href,
     },
     title: data.title ?? null,
+    // F4 resolves to an HLS playlist; yt-dlp handles it.
+    kind: "hls",
   };
 };
 
@@ -97,7 +109,7 @@ const main = async (): Promise<void> => {
       send({
         jsonrpc: "2.0",
         id: request.id,
-        result: { id: "stb-f4", name: "STB F4 (f4splay / f4stream)", version: "1.0.0" },
+        result: { ...hoard, version },
       });
       return;
     }

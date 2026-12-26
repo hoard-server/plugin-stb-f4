@@ -1,0 +1,5 @@
+# Installed by `bun install`
+node_modules/
+
+# Built by `bun run build`, and attached to each release
+plugin.js

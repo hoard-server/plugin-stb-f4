@@ -1,6 +1,0 @@
-{
-  "id": "stb-f4",
-  "name": "STB F4 (f4splay / f4stream)",
-  "entry": "index.ts",
-  "match": ["f4splay.vip", "*.f4splay.vip", "f4stream.com", "*.f4stream.com"]
-}
